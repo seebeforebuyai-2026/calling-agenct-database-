@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Shopify Lead Dashboard</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+</head>
+<body class="bg-gray-50 min-h-screen text-gray-800 font-sans">
+
+  <!-- Header -->
+  <header class="bg-white border-b border-gray-200 py-4 px-6 shadow-sm">
+    <div class="max-w-7xl mx-auto flex flex-col md:flex-row justify-between items-center gap-4">
+      <div>
+        <h1 class="text-2xl font-bold text-gray-900">Shopify Lead Harvester</h1>
+        <p class="text-sm text-gray-500">Automated 10-Minute Phone Contact Fetcher</p>
+      </div>
+      <div class="flex gap-3">
+        <button onclick="openModal()" class="bg-indigo-600 hover:bg-indigo-700 text-white font-medium px-4 py-2 rounded-lg transition text-sm">
+          + Add Shopify Store
+        </button>
+        <button id="sync-btn" onclick="forceSync()" class="bg-emerald-600 hover:bg-emerald-700 text-white font-medium px-4 py-2 rounded-lg transition text-sm flex items-center gap-2">
+          Sync Now
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <main class="max-w-7xl mx-auto px-4 py-8">
+    <!-- Stat Summary Cards -->
+    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-gray-400">Total Phone Leads Collected</p>
+        <h3 id="stat-total-leads" class="text-3xl font-bold text-indigo-600 mt-1">0</h3>
+      </div>
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm">
+        <p class="text-xs font-semibold uppercase tracking-wider text-gray-400">Connected Stores</p>
+        <h3 id="stat-total-stores" class="text-3xl font-bold text-emerald-600 mt-1">0</h3>
+      </div>
+    </div>
+
+    <!-- Webhook dispatch URL is hardcoded: https://52.66.99.71.nip.io/api/webhook/shopify -->
+
+    <!-- Main Content Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-3 gap-8">
+      
+      <!-- Left Column: Stores List -->
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm lg:col-span-1">
+        <h2 class="text-lg font-bold text-gray-900 border-b pb-3 mb-4">Your Shopify Stores</h2>
+        <div id="store-list" class="space-y-3 max-h-[450px] overflow-y-auto pr-1">
+          <!-- Populated by JavaScript -->
+        </div>
+      </div>
+
+      <!-- Right Column: Leads Table -->
+      <div class="bg-white p-6 rounded-xl border border-gray-200 shadow-sm lg:col-span-2">
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b pb-4 mb-6">
+          <h2 class="text-lg font-bold text-gray-900">Leads Database</h2>
+          <button onclick="exportToCSV()" class="bg-gray-100 hover:bg-gray-200 text-gray-700 font-semibold px-3 py-1.5 rounded-lg transition text-xs flex items-center gap-1">
+            ⬇ Export Filtered to CSV
+          </button>
+        </div>
+
+        <!-- Filters Section -->
+        <div class="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-6">
+          <input id="search-query" type="text" placeholder="Search by name, phone..." class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-indigo-500">
+          
+          <select id="filter-store" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-indigo-500">
+            <option value="">All Stores</option>
+          </select>
+          
+          <select id="filter-type" class="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-indigo-500">
+            <option value="">All Leads</option>
+            <option value="order">Order Created</option>
+            <option value="abandoned_cart">Abandoned Cart</option>
+          </select>
+        </div>
+
+        <!-- Table -->
+        <div class="overflow-x-auto border border-gray-100 rounded-lg">
+          <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+              <tr>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Customer</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Phone (Target)</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Type</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Store</th>
+                <th class="px-6 py-3 text-left text-xs font-semibold text-gray-500 uppercase">Shopify Time</th>
+              </tr>
+            </thead>
+            <tbody id="leads-list" class="bg-white divide-y divide-gray-100">
+              <!-- Populated by JavaScript -->
+            </tbody>
+          </table>
+        </div>
+      </div>
+
+    </div>
+  </main>
+
+  <!-- Add Store Modal -->
+  <div id="add-store-modal" class="hidden fixed inset-0 bg-black/50 flex items-center justify-center p-4 z-50">
+    <div class="bg-white rounded-xl shadow-xl max-w-md w-full p-6 animate-fadeIn">
+      <div class="flex justify-between items-center border-b pb-3 mb-4">
+        <h3 class="text-lg font-bold text-gray-900">Add Shopify Store</h3>
+        <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600">✕</button>
+      </div>
+      <form id="add-store-form" class="space-y-4">
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Shopify Store Domain</label>
+          <input id="store-url" type="text" placeholder="your-shop.myshopify.com" required class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-indigo-500 text-sm">
+        </div>
+        <div>
+          <label class="block text-sm font-semibold text-gray-700 mb-1">Admin API Access Token</label>
+          <input id="store-token" type="password" placeholder="shpat_xxxxxxxxxxxxxxxxxxxxxxxx" required class="w-full border border-gray-300 rounded-lg px-3 py-2 focus:outline-indigo-500 text-sm">
+        </div>
+        <div class="flex justify-end gap-3 pt-3 border-t">
+          <button type="button" onclick="closeModal()" class="px-4 py-2 text-sm border border-gray-300 rounded-lg hover:bg-gray-50">Cancel</button>
+          <button id="submit-store-btn" type="submit" class="px-4 py-2 text-sm bg-indigo-600 hover:bg-indigo-700 text-white rounded-lg font-medium transition">Add Store</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    let stores = [];
+    let leads = [];
+
+    async function init() {
+      await fetchStores();
+      await fetchLeads();
+    }
+
+    async function fetchStores() {
+      try {
+        const res = await fetch('/api/stores');
+        stores = await res.json();
+        renderStores();
+        renderStoreFilterOptions();
+      } catch (err) {
+        console.error('Error fetching stores:', err);
+      }
+    }
+
+    async function fetchLeads() {
+      const storeId = document.getElementById('filter-store').value;
+      const type = document.getElementById('filter-type').value;
+      const search = document.getElementById('search-query').value;
+
+      let url = `/api/leads?`;
+      if (storeId) url += `storeId=${storeId}&`;
+      if (type) url += `type=${type}&`;
+      if (search) url += `search=${encodeURIComponent(search)}&`;
+
+      try {
+        const res = await fetch(url);
+        leads = await res.json();
+        renderLeads();
+        updateStats();
+      } catch (err) {
+        console.error('Error fetching leads:', err);
+      }
+    }
+
+    function renderStores() {
+      const storeList = document.getElementById('store-list');
+      if (stores.length === 0) {
+        storeList.innerHTML = `<div class="p-4 text-center text-gray-400 text-sm">No stores added yet.</div>`;
+        return;
+      }
+      storeList.innerHTML = stores.map(store => `
+        <div class="flex items-center justify-between p-3 bg-gray-50 rounded-lg border border-gray-100 hover:border-indigo-100 hover:bg-indigo-50/10 transition">
+          <div class="min-w-0 flex-1 pr-2">
+            <p class="font-bold text-gray-800 text-sm truncate" title="${store.shop_url}">${store.shop_url}</p>
+            <p class="text-xs text-gray-400 mt-0.5">Synced: ${store.last_fetched_at ? new Date(store.last_fetched_at).toLocaleTimeString() : 'Pending'}</p>
+          </div>
+          <div class="flex items-center gap-3">
+            <span class="bg-indigo-50 text-indigo-700 text-xs px-2 py-1 rounded-full font-bold">${store.lead_count || 0}</span>
+            <button onclick="deleteStore(${store.id})" class="text-red-500 hover:text-red-700 transition" title="Delete store and its data">
+              <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16" /></svg>
+            </button>
+          </div>
+        </div>
+      `).join('');
+    }
+
+    function renderStoreFilterOptions() {
+      const select = document.getElementById('filter-store');
+      const currentValue = select.value;
+      select.innerHTML = '<option value="">All Stores</option>' + 
+        stores.map(store => `<option value="${store.id}">${store.shop_url}</option>`).join('');
+      select.value = currentValue;
+    }
+
+    function renderLeads() {
+      const leadsList = document.getElementById('leads-list');
+      if (leads.length === 0) {
+        leadsList.innerHTML = `
+          <tr>
+            <td colspan="5" class="px-6 py-12 text-center text-gray-400 text-sm">
+              No matching phone leads found in the database.
+            </td>
+          </tr>
+        `;
+        return;
+      }
+      leadsList.innerHTML = leads.map(lead => `
+        <tr class="hover:bg-gray-50 transition">
+          <td class="px-6 py-4 whitespace-nowrap text-sm font-medium text-gray-900">${lead.name}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm font-bold text-blue-600">
+            <a href="tel:${lead.phone}" class="flex items-center gap-1 hover:underline">
+              <svg class="w-4 h-4 text-blue-500" fill="currentColor" viewBox="0 0 20 20"><path d="M2 3a1 1 0 011-1h2.153a1 1 0 01.986.836l.74 4.435a1 1 0 01-.54 1.06l-1.548.773a11.037 11.037 0 006.105 6.105l.774-1.548a1 1 0 011.059-.54l4.435.74a1 1 0 01.836.986V17a1 1 0 01-1 1h-2C7.82 18 2 12.18 2 5V3z"/></svg>
+              <span>${lead.phone}</span>
+            </a>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm">
+            <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+              lead.type === 'order' ? 'bg-green-100 text-green-800' : 'bg-amber-100 text-amber-800'
+            }">
+              ${lead.type === 'order' ? 'Order' : 'Abandoned Cart'}
+            </span>
+          </td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500 truncate max-w-[150px]" title="${lead.shop_url}">${lead.shop_url}</td>
+          <td class="px-6 py-4 whitespace-nowrap text-sm text-gray-500">${new Date(lead.shopify_created_at).toLocaleString()}</td>
+        </tr>
+      `).join('');
+    }
+
+    function updateStats() {
+      document.getElementById('stat-total-leads').innerText = leads.length;
+      document.getElementById('stat-total-stores').innerText = stores.length;
+    }
+
+    async function deleteStore(id) {
+      if (!confirm('Are you sure you want to delete this store? This will delete all its associated collected leads as well.')) return;
+      try {
+        const res = await fetch(`/api/stores/${id}`, { method: 'DELETE' });
+        const data = await res.json();
+        if (data.success) {
+          await init();
+        } else {
+          alert(data.error || 'Failed to delete store');
+        }
+      } catch (err) {
+        alert('Server connectivity issue');
+      }
+    }
+
+    async function forceSync() {
+      const btn = document.getElementById('sync-btn');
+      const originalText = btn.innerHTML;
+      btn.disabled = true;
+      btn.innerHTML = `<svg class="animate-spin h-4 w-4 text-white inline-block" fill="none" viewBox="0 0 24 24"><circle class="opacity-25" cx="12" cy="12" r="10" stroke="currentColor" stroke-width="4"></circle><path class="opacity-75" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path></svg> Syncing...`;
+      
+      try {
+        const res = await fetch('/api/sync-all', { method: 'POST' });
+        const data = await res.json();
+        if (data.success) {
+          await init();
+          alert('Sync complete!');
+        } else {
+          alert(data.error || 'Failed to sync');
+        }
+      } catch (err) {
+        alert('Error connecting to backend.');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalText;
+      }
+    }
+
+    function exportToCSV() {
+      if (leads.length === 0) {
+        alert('No data to export.');
+        return;
+      }
+      const headers = ['Name', 'Phone', 'Email', 'Type', 'Store', 'Shopify Created At'];
+      const rows = leads.map(lead => [
+        `"${lead.name.replace(/"/g, '""')}"`,
+        `"${lead.phone.replace(/"/g, '""')}"`,
+        `"${(lead.email || '').replace(/"/g, '""')}"`,
+        `"${lead.type}"`,
+        `"${lead.shop_url}"`,
+        `"${lead.shopify_created_at}"`
+      ]);
+
+      const csvContent = "data:text/csv;charset=utf-8," 
+        + [headers.join(','), ...rows.map(e => e.join(','))].join('\n');
+      
+      const encodedUri = encodeURI(csvContent);
+      const link = document.createElement("a");
+      link.setAttribute("href", encodedUri);
+      link.setAttribute("download", `shopify_leads_${new Date().toISOString().split('T')[0]}.csv`);
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+    }
+
+    function openModal() { document.getElementById('add-store-modal').classList.remove('hidden'); }
+    function closeModal() { document.getElementById('add-store-modal').classList.add('hidden'); }
+
+    // Add Store Submission
+    document.getElementById('add-store-form').addEventListener('submit', async (e) => {
+      e.preventDefault();
+      const shop_url = document.getElementById('store-url').value;
+      const access_token = document.getElementById('store-token').value;
+      
+      const btn = document.getElementById('submit-store-btn');
+      btn.disabled = true;
+      btn.innerText = 'Adding...';
+
+      try {
+        const res = await fetch('/api/stores', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ shop_url, access_token })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          closeModal();
+          document.getElementById('add-store-form').reset();
+          await init();
+          alert('Store added! An initial sync run has started.');
+        } else {
+          alert(data.error || 'Failed to add store.');
+        }
+      } catch (err) {
+        alert('Server connectivity issue');
+      } finally {
+        btn.disabled = false;
+        btn.innerText = 'Add Store';
+      }
+    });
+
+    // Dynamic Filter & Search Listeners
+    document.getElementById('filter-store').addEventListener('change', fetchLeads);
+    document.getElementById('filter-type').addEventListener('change', fetchLeads);
+    
+    // Simple Debounce for Search input
+    let searchTimeout;
+    document.getElementById('search-query').addEventListener('input', () => {
+      clearTimeout(searchTimeout);
+      searchTimeout = setTimeout(fetchLeads, 300);
+    });
+
+    init();
+
+    setInterval(init, 30000);
+  </script>
+</body>
+</html>
